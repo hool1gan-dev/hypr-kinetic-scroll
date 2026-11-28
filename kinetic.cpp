@@ -116,20 +116,20 @@ void KineticState::onAxis(IPointer::SAxisEvent& e) {
 
     const auto PWIN = g_pInputManager ? g_pInputManager->m_lastMouseFocus.lock() : nullptr;
     if (PWIN) {
-        const bool hasRule = hasAppRule(PWIN->m_class);
-        if (classInList(PWIN->m_class, getKineticConfigString("disabled_classes", ""))) {
+        const bool hasRule = hasAppRule(PWIN->metadata().appID());
+        if (classInList(PWIN->metadata().appID(), getKineticConfigString("disabled_classes", ""))) {
             if (m_decaying)
                 stopKinetic("disabledClasses");
             return;
         }
 
-        if (!shouldProcessForWindow(PWIN->m_class)) {
+        if (!shouldProcessForWindow(PWIN->metadata().appID())) {
             if (m_decaying)
                 stopKinetic("appRule");
             return;
         }
 
-        if (getKineticConfigInt("disable_in_browser", 1) && !hasRule && classLooksLikeBrowser(PWIN->m_class)) {
+        if (getKineticConfigInt("disable_in_browser", 1) && !hasRule && classLooksLikeBrowser(PWIN->metadata().appID())) {
             if (m_decaying)
                 stopKinetic("browserFocus");
             return;
@@ -323,18 +323,18 @@ int KineticState::onDecayTimer(void* data) {
 
     const auto PWIN = g_pInputManager ? g_pInputManager->m_lastMouseFocus.lock() : nullptr;
     if (PWIN) {
-        const bool hasRule = self->hasAppRule(PWIN->m_class);
-        if (classInList(PWIN->m_class, getKineticConfigString("disabled_classes", ""))) {
+        const bool hasRule = self->hasAppRule(PWIN->metadata().appID());
+        if (classInList(PWIN->metadata().appID(), getKineticConfigString("disabled_classes", ""))) {
             self->stopKinetic("disabledClassesDecay");
             return 0;
         }
 
-        if (!self->shouldProcessForWindow(PWIN->m_class)) {
+        if (!self->shouldProcessForWindow(PWIN->metadata().appID())) {
             self->stopKinetic("appRuleDecay");
             return 0;
         }
 
-        if (getKineticConfigInt("disable_in_browser", 1) && !hasRule && classLooksLikeBrowser(PWIN->m_class)) {
+        if (getKineticConfigInt("disable_in_browser", 1) && !hasRule && classLooksLikeBrowser(PWIN->metadata().appID())) {
             self->stopKinetic("browserDecay");
             return 0;
         }
