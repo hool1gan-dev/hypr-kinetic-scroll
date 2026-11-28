@@ -3,6 +3,7 @@
 #include <wayland-server-core.h>
 #include <cstdint>
 #include <unordered_map>
+#include <unordered_set>
 #include <string>
 
 class KineticState {
@@ -25,6 +26,7 @@ class KineticState {
     void       emitSyntheticScroll();
     bool       hasAppRule(const std::string& windowClass) const;
     bool       shouldProcessForWindow(const std::string& windowClass) const;
+    bool       isDisabledClass(const std::string& windowClass);
 
     double    m_velocityV             = 0.0;
     double    m_velocityH             = 0.0;
@@ -41,4 +43,7 @@ class KineticState {
 
     std::unordered_map<std::string, bool> m_perAppRules;
     bool                                  m_defaultAppRule = true;
+
+    std::string                    m_disabledClassesRaw;
+    std::unordered_set<std::string> m_disabledClasses;
 };

@@ -21,26 +21,6 @@ static bool classLooksLikeBrowser(std::string cls) {
            cls.find("zen") != std::string::npos;
 }
 
-static bool classInList(std::string cls, std::string list) {
-    for (auto& c : cls)
-        c = std::tolower(static_cast<unsigned char>(c));
-
-    for (auto& c : list) {
-        if (c == ',')
-            c = ' ';
-        else
-            c = std::tolower(static_cast<unsigned char>(c));
-    }
-
-    std::istringstream iss(list);
-    for (std::string item; iss >> item;) {
-        if (item == cls)
-            return true;
-    }
-
-    return false;
-}
-
 struct SScrollTargetKeys {
     uintptr_t windowKey  = 0;
     uintptr_t surfaceKey = 0;
@@ -55,6 +35,29 @@ bool KineticState::shouldProcessForWindow(const std::string& windowClass) const 
     if (it != m_perAppRules.end())
         return it->second;
     return m_defaultAppRule;
+}
+
+bool KineticState::isDisabledClass(const std::string& windowClass) {
+    const std::string raw = *kineticConfig().disabledClasses;
+    if (raw != m_disabledClassesRaw) {
+        m_disabledClassesRaw = raw;
+        m_disabledClasses.clear();
+        std::string list = raw;
+        for (auto& c : list) {
+            if (c == ',')
+                c = ' ';
+            else
+                c = std::tolower(static_cast<unsigned char>(c));
+        }
+        std::istringstream iss(list);
+        for (std::string item; iss >> item;)
+            m_disabledClasses.insert(item);
+    }
+
+    std::string lower = windowClass;
+    for (auto& c : lower)
+        c = std::tolower(static_cast<unsigned char>(c));
+    return m_disabledClasses.contains(lower);
 }
 
 void KineticState::setAppRule(const std::string& appClass, bool enabled) {
@@ -102,12 +105,12 @@ KineticState::~KineticState() {
 void KineticState::onAxis(IPointer::SAxisEvent& e) {
     static uint64_t s_lastNotifyMs = 0;
 
-    if (!getKineticConfigInt("enabled", 1))
+    if (!*kineticConfig().enabled)
         return;
 
     const auto targetKeys = currentScrollTargetKeys();
 
-    if (getKineticConfigInt("stop_on_target_change", 1) && m_scrollTargetWindowKey != 0) {
+    if (*kineticConfig().stopOnTargetChange && m_scrollTargetWindowKey != 0) {
         const bool windowChanged = targetKeys.windowKey != 0 && targetKeys.windowKey != m_scrollTargetWindowKey;
         const bool surfaceChanged = targetKeys.surfaceKey != 0 && targetKeys.surfaceKey != m_scrollTargetSurfaceKey;
         if (windowChanged || surfaceChanged)
@@ -116,20 +119,21 @@ void KineticState::onAxis(IPointer::SAxisEvent& e) {
 
     const auto PWIN = g_pInputManager ? g_pInputManager->m_lastMouseFocus.lock() : nullptr;
     if (PWIN) {
-        const bool hasRule = hasAppRule(PWIN->metadata().appID());
-        if (classInList(PWIN->metadata().appID(), getKineticConfigString("disabled_classes", ""))) {
+        const std::string appID = PWIN->metadata().appID();
+        const bool hasRule = hasAppRule(appID);
+        if (isDisabledClass(appID)) {
             if (m_decaying)
                 stopKinetic("disabledClasses");
             return;
         }
 
-        if (!shouldProcessForWindow(PWIN->metadata().appID())) {
+        if (!shouldProcessForWindow(appID)) {
             if (m_decaying)
                 stopKinetic("appRule");
             return;
         }
 
-        if (getKineticConfigInt("disable_in_browser", 1) && !hasRule && classLooksLikeBrowser(PWIN->metadata().appID())) {
+        if (*kineticConfig().disableInBrowser && !hasRule && classLooksLikeBrowser(appID)) {
             if (m_decaying)
                 stopKinetic("browserFocus");
             return;
@@ -145,11 +149,11 @@ void KineticState::onAxis(IPointer::SAxisEvent& e) {
     if (e.delta == 0.0 && e.deltaDiscrete == 0)
         return;
 
-    const double scaledDelta = e.delta * getKineticConfigFloat("delta_multiplier", 1.25);
+    const double scaledDelta = e.delta * *kineticConfig().deltaMultiplier;
 
     // Touching the pad again grabs the content and cancels existing momentum.
     if (m_decaying) {
-        if (getKineticConfigInt("debug", 0)) {
+        if (*kineticConfig().debug) {
             std::ofstream log("/tmp/hypr-kinetic-scroll.log", std::ios::app);
             if (log.is_open())
                 log << "[hypr-kinetic-scroll] onAxis: new gesture stops decay self=" << this << "\n";
@@ -181,7 +185,7 @@ void KineticState::onAxis(IPointer::SAxisEvent& e) {
 
     m_lastEventMs = e.timeMs;
 
-    if (getKineticConfigInt("debug", 0)) {
+    if (*kineticConfig().debug) {
         auto     now    = std::chrono::steady_clock::now();
         uint64_t nowMs  = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count();
         if (nowMs - s_lastNotifyMs > 200) {
@@ -233,7 +237,7 @@ void KineticState::onTouchpadContact() {
 }
 
 void KineticState::stopKinetic(const char* reason) {
-    if (getKineticConfigInt("debug", 0)) {
+    if (*kineticConfig().debug) {
         std::ofstream log("/tmp/hypr-kinetic-scroll.log", std::ios::app);
         if (log.is_open())
             log << "[hypr-kinetic-scroll] stopKinetic reason=" << (reason ? reason : "(null)") << " self=" << this << "\n";
@@ -254,7 +258,7 @@ void KineticState::stopKinetic(const char* reason) {
 int KineticState::onStopTimer(void* data) {
     auto* self = static_cast<KineticState*>(data);
 
-    if (getKineticConfigInt("debug", 0)) {
+    if (*kineticConfig().debug) {
         std::ofstream log("/tmp/hypr-kinetic-scroll.log", std::ios::app);
         if (log.is_open()) {
             log << "[hypr-kinetic-scroll] stopTimer tracking=" << (self->m_tracking ? 1 : 0)
@@ -278,13 +282,13 @@ void KineticState::beginDecay(const char* reason) {
     if (!m_tracking)
         return;
 
-    if (getKineticConfigInt("debug", 0)) {
+    if (*kineticConfig().debug) {
         std::ofstream log("/tmp/hypr-kinetic-scroll.log", std::ios::app);
         if (log.is_open())
             log << "[hypr-kinetic-scroll] beginDecay reason=" << reason << " self=" << this << "\n";
     }
 
-    const double minVelocity = getKineticConfigFloat("min_velocity", 0.5);
+    const double minVelocity = *kineticConfig().minVelocity;
     if (std::abs(m_velocityV) < minVelocity && std::abs(m_velocityH) < minVelocity) {
         stopKinetic("belowThreshold");
         return;
@@ -295,14 +299,14 @@ void KineticState::beginDecay(const char* reason) {
     m_cancelOnStopTimer = false;
 
     wl_event_source_timer_update(m_stopTimer, 0);
-    wl_event_source_timer_update(m_decayTimer, getKineticConfigInt("interval_ms", 16));
+    wl_event_source_timer_update(m_decayTimer, *kineticConfig().intervalMs);
 }
 
 int KineticState::onDecayTimer(void* data) {
     auto* self = static_cast<KineticState*>(data);
 
     if (!self->m_decaying) {
-        if (getKineticConfigInt("debug", 0)) {
+        if (*kineticConfig().debug) {
             std::ofstream log("/tmp/hypr-kinetic-scroll.log", std::ios::app);
             if (log.is_open())
                 log << "[hypr-kinetic-scroll] decayTimer skipped (not decaying)\n";
@@ -312,7 +316,7 @@ int KineticState::onDecayTimer(void* data) {
 
     const auto targetKeys = currentScrollTargetKeys();
 
-    if (getKineticConfigInt("stop_on_target_change", 1) && self->m_scrollTargetWindowKey != 0) {
+    if (*kineticConfig().stopOnTargetChange && self->m_scrollTargetWindowKey != 0) {
         const bool windowChanged  = targetKeys.windowKey != 0 && targetKeys.windowKey != self->m_scrollTargetWindowKey;
         const bool surfaceChanged = targetKeys.surfaceKey != 0 && targetKeys.surfaceKey != self->m_scrollTargetSurfaceKey;
         if (windowChanged || surfaceChanged) {
@@ -323,29 +327,30 @@ int KineticState::onDecayTimer(void* data) {
 
     const auto PWIN = g_pInputManager ? g_pInputManager->m_lastMouseFocus.lock() : nullptr;
     if (PWIN) {
-        const bool hasRule = self->hasAppRule(PWIN->metadata().appID());
-        if (classInList(PWIN->metadata().appID(), getKineticConfigString("disabled_classes", ""))) {
+        const std::string appID = PWIN->metadata().appID();
+        const bool hasRule = self->hasAppRule(appID);
+        if (self->isDisabledClass(appID)) {
             self->stopKinetic("disabledClassesDecay");
             return 0;
         }
 
-        if (!self->shouldProcessForWindow(PWIN->metadata().appID())) {
+        if (!self->shouldProcessForWindow(appID)) {
             self->stopKinetic("appRuleDecay");
             return 0;
         }
 
-        if (getKineticConfigInt("disable_in_browser", 1) && !hasRule && classLooksLikeBrowser(PWIN->metadata().appID())) {
+        if (*kineticConfig().disableInBrowser && !hasRule && classLooksLikeBrowser(appID)) {
             self->stopKinetic("browserDecay");
             return 0;
         }
     }
 
     // Apply deceleration
-    const double decel = getKineticConfigFloat("decel", 0.92);
+    const double decel = *kineticConfig().decel;
     self->m_velocityV *= decel;
     self->m_velocityH *= decel;
 
-    const double minVelocity = getKineticConfigFloat("min_velocity", 0.5);
+    const double minVelocity = *kineticConfig().minVelocity;
     bool activeV = std::abs(self->m_velocityV) >= minVelocity;
     bool activeH = std::abs(self->m_velocityH) >= minVelocity;
 
@@ -357,7 +362,7 @@ int KineticState::onDecayTimer(void* data) {
     self->emitSyntheticScroll();
 
     // Re-arm for next frame
-    wl_event_source_timer_update(self->m_decayTimer, getKineticConfigInt("interval_ms", 16));
+    wl_event_source_timer_update(self->m_decayTimer, *kineticConfig().intervalMs);
     return 0;
 }
 
@@ -367,7 +372,7 @@ void KineticState::emitSyntheticScroll() {
     uint32_t timeMs      = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count();
     double   scrollFactor = *PSCROLLFACTOR;
 
-    const double minVelocity = getKineticConfigFloat("min_velocity", 0.5);
+    const double minVelocity = *kineticConfig().minVelocity;
 
     if (std::abs(m_velocityV) >= minVelocity) {
         g_pSeatManager->sendPointerAxis(

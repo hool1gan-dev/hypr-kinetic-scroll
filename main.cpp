@@ -35,12 +35,12 @@ static void onMouseButton(const IPointer::SButtonEvent& e, Event::SCallbackInfo&
     if (!g_pKineticState)
         return;
 
-    if (!getKineticConfigInt("stop_on_click", 0))
+    if (!*kineticConfig().stopOnClick)
         return;
 
     if (e.state != WL_POINTER_BUTTON_STATE_PRESSED)
         return;
-    if (getKineticConfigInt("debug", 0)) {
+    if (*kineticConfig().debug) {
         std::ofstream log("/tmp/hypr-kinetic-scroll.log", std::ios::app);
         if (log.is_open())
             log << "[hypr-kinetic-scroll] mouseButton -> stopKinetic\n";
@@ -54,10 +54,10 @@ static void onActiveWindow() {
     if (!g_pKineticState)
         return;
 
-    if (!getKineticConfigInt("stop_on_focus", 0))
+    if (!*kineticConfig().stopOnFocus)
         return;
 
-    if (getKineticConfigInt("debug", 0)) {
+    if (*kineticConfig().debug) {
         std::ofstream log("/tmp/hypr-kinetic-scroll.log", std::ios::app);
         if (log.is_open())
             log << "[hypr-kinetic-scroll] activeWindow -> stopKinetic\n";
