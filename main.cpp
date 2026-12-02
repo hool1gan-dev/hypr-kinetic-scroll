@@ -22,8 +22,14 @@ static Hyprutils::Signal::CHyprSignalListener g_pWindowCallback;
 static Hyprutils::Signal::CHyprSignalListener g_pConfigReloadCallback;
 static std::vector<Hyprutils::Signal::CHyprSignalListener> g_pTouchpadCallbacks;
 
-static void onMouseAxis(const IPointer::SAxisEvent& e, Event::SCallbackInfo& /*info*/) {
+static void onMouseAxis(const IPointer::SAxisEvent& e, Event::SCallbackInfo& info) {
     if (!g_pKineticState)
+        return;
+
+    // Another plugin (for example the gloview overview) already consumed this scroll.
+    // Do not build momentum from it, or the decay timer would scroll the focused
+    // window underneath.
+    if (info.cancelled)
         return;
 
     auto event = e;
