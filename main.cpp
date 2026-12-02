@@ -29,6 +29,12 @@ static void onMouseAxis(const IPointer::SAxisEvent& e, Event::SCallbackInfo& inf
     // Another plugin (for example the gloview overview) already consumed this scroll.
     // Do not build momentum from it, or the decay timer would scroll the focused
     // window underneath.
+    if (*kineticConfig().debug) {
+        std::ofstream dbg("/tmp/hypr-kinetic-scroll.log", std::ios::app);
+        if (dbg.is_open())
+            dbg << "[hypr-kinetic-scroll] onMouseAxis cancelled=" << info.cancelled << "
+";
+    }
     if (info.cancelled)
         return;
 
