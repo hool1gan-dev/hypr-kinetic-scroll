@@ -1,5 +1,11 @@
 # hypr-kinetic-scroll
 
+> **Archived — 2026-12-13**
+>
+> This fork is no longer maintained. I have moved from Hyprland to
+> Umbriel + Noctalia, and this plugin targets Hyprland's compositor API.
+> The code and release history remain available for reference.
+
 Hyprland compositor plugin that adds kinetic (inertial) scrolling for touchpads
 at the compositor level, so momentum scrolling works consistently across apps
 (not just in browsers).
